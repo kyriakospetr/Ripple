@@ -1,0 +1,11 @@
+# Environment
+.env
+.cache/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
