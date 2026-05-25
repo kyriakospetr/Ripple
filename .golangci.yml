@@ -1,0 +1,62 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck       # unhandled errors
+    - govet          # go vet checks
+    - staticcheck    # comprehensive static analysis (includes gosimple, unused)
+    - misspell       # spelling mistakes in comments/strings
+    - revive         # general linting (replaces golint)
+    - bodyclose      # HTTP response body not closed
+    - noctx          # HTTP requests without context
+    - gosec          # security issues
+    - gocritic       # style & performance hints
+    - prealloc       # slice preallocation
+    - unconvert      # unnecessary type conversions
+    - unparam        # unused function parameters
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment  # too noisy for early dev
+
+    revive:
+      rules:
+        - name: exported
+          disabled: true  # don't require comments on every export yet
+        - name: unused-parameter
+          disabled: true  # covered by unparam
+
+    gosec:
+      excludes:
+        - G104  # overlaps with errcheck
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+        - style
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+run:
+  timeout: 5m
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck
+        - gosec
+        - unparam
