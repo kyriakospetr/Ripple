@@ -32,7 +32,7 @@ linters:
     revive:
       rules:
         - name: exported
-          disabled: true  # don't require comments on every export yet
+        - name: package-comments
         - name: unused-parameter
           disabled: true  # covered by unparam
 

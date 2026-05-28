@@ -320,7 +320,7 @@ type User struct {
 
 type UserProfile struct {
 	UserID    pgtype.UUID
-	AvatarUrl pgtype.Text
+	AvatarKey pgtype.Text
 	Bio       pgtype.Text
 	CreatedAt pgtype.Timestamp
 	UpdatedAt pgtype.Timestamp

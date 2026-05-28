@@ -1,3 +1,4 @@
+// Package repository provides database operations for the application.
 package repository
 
 import (
@@ -14,14 +15,17 @@ import (
 
 const pgUniqueViolation = "23505"
 
+// UserRepository handles database operations for users.
 type UserRepository struct {
 	q *db.Queries
 }
 
+// NewUserRepository creates a new UserRepository.
 func NewUserRepository(q *db.Queries) UserRepositoryInterface {
 	return &UserRepository{q: q}
 }
 
+// Create inserts a new user into the database.
 func (r *UserRepository) Create(ctx context.Context, arg *db.CreateUserParams) (db.User, error) {
 	user, err := r.q.CreateUser(ctx, *arg)
 	if err != nil {
@@ -40,6 +44,7 @@ func (r *UserRepository) Create(ctx context.Context, arg *db.CreateUserParams) (
 	return user, nil
 }
 
+// GetActiveByID retrieves an active user by their ID.
 func (r *UserRepository) GetActiveByID(ctx context.Context, id uuid.UUID) (db.User, error) {
 	user, err := r.q.GetActiveUserByID(ctx, pgtype.UUID{Bytes: id, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -48,6 +53,7 @@ func (r *UserRepository) GetActiveByID(ctx context.Context, id uuid.UUID) (db.Us
 	return user, err
 }
 
+// GetByUsername retrieves a user by their username.
 func (r *UserRepository) GetByUsername(ctx context.Context, username string) (db.User, error) {
 	user, err := r.q.GetUserByUsername(ctx, username)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -56,6 +62,7 @@ func (r *UserRepository) GetByUsername(ctx context.Context, username string) (db
 	return user, err
 }
 
+// GetByEmail retrieves a user by their email.
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (db.User, error) {
 	user, err := r.q.GetUserByEmail(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {

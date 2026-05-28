@@ -1,3 +1,4 @@
+// Package repository defines database access contracts and implementations.
 package repository
 
 import (
@@ -8,9 +9,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// UserRepositoryInterface defines persistence operations needed by user-related services.
 type UserRepositoryInterface interface {
 	Create(ctx context.Context, arg *db.CreateUserParams) (db.User, error)
 	GetActiveByID(ctx context.Context, id uuid.UUID) (db.User, error)
 	GetByUsername(ctx context.Context, username string) (db.User, error)
 	GetByEmail(ctx context.Context, email string) (db.User, error)
+}
+
+// UserProfileRepositoryInterface defines persistence operations needed by user profile related services.
+type UserProfileRepositoryInterface interface {
+	Create(ctx context.Context, arg *db.CreateActiveUserProfileParams) (db.UserProfile, error)
+	GetByActiveUserID(ctx context.Context, userId uuid.UUID) (db.UserProfile, error)
+	UpdateByActiveUserId(ctx context.Context, arg *db.UpdateActiveUserProfileParams) (db.UserProfile, error)
 }

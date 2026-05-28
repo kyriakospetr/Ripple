@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -21,6 +22,7 @@ type Config struct {
 	Database DatabaseConfig
 	JWT      JWTConfig
 	Redis    RedisConfig
+	Storage  StorageConfig
 }
 
 // ServerConfig holds HTTP server configuration
@@ -53,6 +55,16 @@ type RedisConfig struct {
 	Host     string
 	Port     string
 	Password string
+}
+
+// StorageConfig holds S3-compatible object storage settings.
+type StorageConfig struct {
+	Endpoint       string
+	PublicEndpoint string
+	AccessKey      string
+	SecretKey      string
+	Bucket         string
+	UseSSL         bool
 }
 
 // New reads configuration from environment variables and returns a Config
@@ -96,12 +108,18 @@ func New() (*Config, error) {
 			Port:     getEnv("REDIS_PORT", ""),
 			Password: getEnv("REDIS_PASSWORD", ""),
 		},
+		Storage: StorageConfig{
+			Endpoint:       getEnv("STORAGE_ENDPOINT", ""),
+			PublicEndpoint: getEnv("STORAGE_PUBLIC_ENDPOINT", ""),
+			AccessKey:      getEnv("STORAGE_ACCESS_KEY", ""),
+			SecretKey:      getEnv("STORAGE_SECRET_KEY", ""),
+			Bucket:         getEnv("STORAGE_BUCKET", ""),
+			UseSSL:         getBoolEnv("STORAGE_USE_SSL", false),
+		},
 	}
-
 	if err := validateJWTConfig(&cfg.JWT); err != nil {
 		return nil, err
 	}
-
 	return cfg, nil
 }
 
@@ -128,4 +146,16 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+func getBoolEnv(key string, defaultValue bool) bool {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return defaultValue
+	}
+	return parsed
 }

@@ -4,8 +4,10 @@ package services
 import (
 	"Ripple/internal/dto"
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 )
 
 // AuthServiceInterface defines the public contract for auth-related business operations.
@@ -16,6 +18,23 @@ type AuthServiceInterface interface {
 	RefreshToken(ctx context.Context, refreshToken string) (dto.AuthResponse, error)
 }
 
+// UserServiceInterface defines user-related business operations used by handlers.
 type UserServiceInterface interface {
 	Me(ctx context.Context, userId uuid.UUID) (dto.UserResponse, error)
+}
+
+// UserProfileServiceInterface defines profile operations used by handlers.
+type UserProfileServiceInterface interface {
+	Create(ctx context.Context, userID uuid.UUID, req *dto.UserBioRequest) (dto.UserProfileResponse, error)
+	Get(ctx context.Context, userID uuid.UUID) (dto.UserProfileResponse, error)
+	Update(ctx context.Context, userID uuid.UUID, req *dto.UpdateUserProfileRequest) (dto.UserProfileResponse, error)
+	CreateAvatarUploadURL(ctx context.Context, userID uuid.UUID, req *dto.AvatarUploadURLRequest) (dto.AvatarUploadURLResponse, error)
+}
+
+// StorageServiceInterface defines object storage operations used by services.
+type StorageServiceInterface interface {
+	PresignedPutURL(ctx context.Context, bucket, objectKey string, expires time.Duration) (string, error)
+	StatObject(ctx context.Context, bucket, objectKey string) (minio.ObjectInfo, error)
+	DeleteObject(ctx context.Context, bucket, objectKey string) error
+	IsObjectNotFound(err error) bool
 }

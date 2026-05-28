@@ -16,25 +16,30 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5"
+	"github.com/minio/minio-go/v7"
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 )
 
 // Server holds the application dependencies and configuration.
 type Server struct {
-	config      *config.Config
-	db          *pgx.Conn
-	redisClient *redis.Client
-	logger      zerolog.Logger
+	config                *config.Config
+	db                    *pgx.Conn
+	redisClient           *redis.Client
+	internalStorageClient *minio.Client
+	publicStorageClient   *minio.Client
+	logger                zerolog.Logger
 }
 
 // New creates and returns a new server
-func New(cfg *config.Config, database *pgx.Conn, redisClient *redis.Client, logger zerolog.Logger) *Server {
+func New(cfg *config.Config, database *pgx.Conn, redisClient *redis.Client, internalStorageClient, publicStorageClient *minio.Client, logger zerolog.Logger) *Server {
 	return &Server{
-		config:      cfg,
-		db:          database,
-		redisClient: redisClient,
-		logger:      logger,
+		config:                cfg,
+		db:                    database,
+		redisClient:           redisClient,
+		internalStorageClient: internalStorageClient,
+		publicStorageClient:   publicStorageClient,
+		logger:                logger,
 	}
 }
 
@@ -70,6 +75,12 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	userService := services.NewUserService(userRepo)
 	userHandler := handlers.NewUserHandler(userService)
 
+	storageService := services.NewStorageService(s.internalStorageClient, s.publicStorageClient)
+
+	userProfileRepo := repository.NewUserProfileRepository(queries)
+	userProfileService := services.NewUserProfileService(userProfileRepo, storageService, &s.config.Storage)
+	userProfileHandler := handlers.NewUserProfileHandler(userProfileService)
+
 	v1 := router.Group("/api/v1")
 	{
 		signInLimit := middleware.RateLimit(s.redisClient, s.logger, 5, time.Minute)
@@ -83,6 +94,10 @@ func (s *Server) SetupRoutes() *gin.Engine {
 		users := v1.Group("/users")
 		users.Use(middleware.Auth(&s.config.JWT))
 		users.GET("/me", userHandler.Me)
+		users.GET("/me/profile", userProfileHandler.Get)
+		users.POST("/me/profile", userProfileHandler.Create)
+		users.PATCH("/me/profile", userProfileHandler.Update)
+		users.POST("/me/profile/avatar/upload-url", userProfileHandler.CreateAvatarUploadURL)
 	}
 	return router
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// New opens a PostgreSQL connection from application config.
 func New(cfg *config.DatabaseConfig) (*pgx.Conn, error) {
 	// Σωστό — pgx style (URL format):
 	dsn := fmt.Sprintf(

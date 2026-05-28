@@ -1,3 +1,4 @@
+// Package main starts the Ripple API server.
 package main
 
 import (
@@ -6,6 +7,7 @@ import (
 	"Ripple/internal/database"
 	"Ripple/internal/logger"
 	"Ripple/internal/server"
+	"Ripple/internal/storage"
 	"context"
 	"errors"
 	"fmt"
@@ -57,11 +59,20 @@ func run(log zerolog.Logger) error {
 		}
 	}()
 
+	// Storage
+	internalStorageClient, err := storage.NewInternal(&cfg.Storage)
+	if err != nil {
+		return fmt.Errorf("connect to storage: %w", err)
+	}
+	publicStorageClient, err := storage.NewPublic(&cfg.Storage)
+	if err != nil {
+		return fmt.Errorf("connect to public storage: %w", err)
+	}
 	// GinMode
 	gin.SetMode(cfg.Server.GinMode)
 
 	// Server & Router
-	srv := server.New(cfg, db, redisClient, log)
+	srv := server.New(cfg, db, redisClient, internalStorageClient, publicStorageClient, log)
 	rtr := srv.SetupRoutes()
 
 	// HTTP server
