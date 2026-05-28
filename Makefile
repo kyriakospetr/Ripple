@@ -4,6 +4,12 @@ build:
 run:
 	go run ./cmd/api
 
+lint:
+	golangci-lint run ./...
+
+test:
+	gotestsum --format testname -- -race ./... 2>&1 | grep -v '^EMPTY '
+
 migrate-up:
 	migrate -path db/migrations -database "postgresql://postgres:password@localhost:5432/ripple_db?sslmode=disable" up
 
@@ -15,3 +21,6 @@ docker-up:
 
 docker-down:
 	docker compose -f docker/docker-compose.yml down
+
+sqlc-generate:
+	sqlc generate

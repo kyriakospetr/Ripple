@@ -16,42 +16,46 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
-	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog"
 )
 
 func main() {
-	// Logger
 	log := logger.New()
+	if err := run(log); err != nil {
+		log.Fatal().Err(err).Msg("fatal error")
+	}
+}
+
+// run contains all startup logic so that defers execute on every exit path,
+func run(log zerolog.Logger) error {
 
 	// Config
 	cfg, err := config.New()
 	if err != nil {
-		log.Fatal().Err(err).Msg("failed to load config")
+		return fmt.Errorf("load config: %w", err)
 	}
 
+	// Database
 	db, err := database.New(&cfg.Database)
 	if err != nil {
-		log.Fatal().Err(err).Msg("failed to connect to database")
+		return fmt.Errorf("connect to database: %w", err)
 	}
-	defer func(db *pgx.Conn, ctx context.Context) {
-		err := db.Close(ctx)
-		if err != nil {
-			log.Error().Err(err).Msg("failed to close database")
+	defer func() {
+		if closeErr := db.Close(context.Background()); closeErr != nil {
+			log.Error().Err(closeErr).Msg("failed to close database")
 		}
-	}(db, context.Background())
+	}()
 
 	// Redis
 	redisClient, err := cache.New(&cfg.Redis)
 	if err != nil {
-		log.Fatal().Err(err).Msg("failed to connect to redis")
+		return fmt.Errorf("connect to redis: %w", err)
 	}
-	defer func(redisClient *redis.Client) {
-		err := redisClient.Close()
-		if err != nil {
-			log.Error().Err(err).Msg("failed to close redis")
+	defer func() {
+		if closeErr := redisClient.Close(); closeErr != nil {
+			log.Error().Err(closeErr).Msg("failed to close redis")
 		}
-	}(redisClient)
+	}()
 
 	// GinMode
 	gin.SetMode(cfg.Server.GinMode)
@@ -76,17 +80,20 @@ func main() {
 		}
 	}()
 
+	// Channel
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
+	// Finish the remaining requests in 5 seconds else drop them
 	log.Info().Msg("shutting down server...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	if err := httpServer.Shutdown(ctx); err != nil {
-		log.Fatal().Err(err).Msg("failed to shutdown server")
+		return fmt.Errorf("graceful shutdown failed: %w", err)
 	}
 
 	log.Info().Msg("server stopped")
+	return nil
 }

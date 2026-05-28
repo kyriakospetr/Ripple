@@ -6,7 +6,7 @@ CREATE TYPE user_status AS ENUM (
 
 CREATE TABLE users (
     id            uuid         PRIMARY KEY DEFAULT (uuidv7()),
-    username      varchar(32)  UNIQUE NOT NULL,
+    username      varchar(15)  UNIQUE NOT NULL,
     email         varchar(255) UNIQUE NOT NULL,
     first_name    varchar(64)  NOT NULL,
     last_name     varchar(64)  NOT NULL,

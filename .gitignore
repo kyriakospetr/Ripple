@@ -1,6 +1,25 @@
-# Environment
+# Environment / secrets
 .env
+.env.*
+!.env.example
+
+# Local caches
 .cache/
+.gocache/
+
+# Go build/test artifacts
+/bin/
+/build/
+/dist/
+*.test
+*.out
+coverage.out
+coverage.html
+*.coverprofile
+
+# Runtime / logs
+tmp/
+*.log
 
 # IDE
 .idea/

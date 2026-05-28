@@ -20,6 +20,9 @@ linters:
     errcheck:
       check-type-assertions: true
       check-blank: true
+      exclude-functions:
+        # gin's c.Error() appends to the error chain; its own return value is never actionable
+        - (*github.com/gin-gonic/gin.Context).Error
 
     govet:
       enable-all: true
@@ -42,6 +45,28 @@ linters:
         - diagnostic
         - performance
         - style
+      disabled-checks:
+        - hugeParam      # zerolog.Logger is intentionally passed by value (holds only pointers internally)
+        - sloppyReassign # conflicts with govet shadow: `if err = f()` is correct when err is already declared
+
+  exclusions:
+    rules:
+      # Test files: relax errcheck/gosec/unparam
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - unparam
+
+      # testutil/mocks use the standard testify args.Get(0).(T) pattern — not actionable
+      - path: testutil/mocks/
+        linters:
+          - errcheck
+
+      # http.NoBody vs nil is cosmetic for test requests with no body
+      - linters: [gocritic]
+        text: "httpNoBody"
+        path: _test\.go
 
 formatters:
   enable:
@@ -50,13 +75,3 @@ formatters:
 
 run:
   timeout: 5m
-
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - errcheck
-        - gosec
-        - unparam
