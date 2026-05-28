@@ -22,7 +22,7 @@ type UserProfileResponse struct {
 
 // AvatarUploadURLRequest is the request body for requesting an avatar upload URL.
 type AvatarUploadURLRequest struct {
-	ContentType string `json:"content_type" binding:"required,oneof=image/jpeg image/png image/webp"`
+	ContentType string `json:"content_type" binding:"required,oneof=image/jpeg image/png"`
 }
 
 // AvatarUploadURLResponse contains a temporary URL for uploading an avatar.

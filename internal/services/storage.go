@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -33,6 +34,11 @@ func (s *StorageService) PresignedPutURL(ctx context.Context, bucket, objectKey 
 // StatObject returns metadata for an object in the configured storage bucket.
 func (s *StorageService) StatObject(ctx context.Context, bucket, objectKey string) (minio.ObjectInfo, error) {
 	return s.internalClient.StatObject(ctx, bucket, objectKey, minio.StatObjectOptions{})
+}
+
+// GetObject opens an object from the configured storage bucket.
+func (s *StorageService) GetObject(ctx context.Context, bucket, objectKey string) (io.ReadCloser, error) {
+	return s.internalClient.GetObject(ctx, bucket, objectKey, minio.GetObjectOptions{})
 }
 
 // DeleteObject removes an object from the configured storage bucket.

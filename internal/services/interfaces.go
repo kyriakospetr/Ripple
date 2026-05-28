@@ -4,6 +4,7 @@ package services
 import (
 	"Ripple/internal/dto"
 	"context"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +36,7 @@ type UserProfileServiceInterface interface {
 type StorageServiceInterface interface {
 	PresignedPutURL(ctx context.Context, bucket, objectKey string, expires time.Duration) (string, error)
 	StatObject(ctx context.Context, bucket, objectKey string) (minio.ObjectInfo, error)
+	GetObject(ctx context.Context, bucket, objectKey string) (io.ReadCloser, error)
 	DeleteObject(ctx context.Context, bucket, objectKey string) error
 	IsObjectNotFound(err error) bool
 }

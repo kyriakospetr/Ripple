@@ -10,6 +10,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"strings"
 	"time"
 
@@ -157,21 +160,52 @@ func (s *UserProfileService) validateAvatarUpload(ctx context.Context, avatarKey
 	}
 
 	if info.Size > maxAvatarSizeBytes {
-		if err := s.storageService.DeleteObject(ctx, s.storageCfg.Bucket, avatarKey); err != nil {
-			return err
+		if deleteErr := s.storageService.DeleteObject(ctx, s.storageCfg.Bucket, avatarKey); deleteErr != nil {
+			return deleteErr
 		}
 		return apperrors.NewBadRequest("avatar image must be 5MB or smaller")
 	}
 
 	contentType := strings.ToLower(strings.TrimSpace(info.ContentType))
-	if _, err := avatarExtension(contentType); err != nil {
-		if deleteErr := s.storageService.DeleteObject(ctx, s.storageCfg.Bucket, avatarKey); deleteErr != nil {
-			return deleteErr
+	expectedFormat, err := avatarImageFormat(contentType)
+	if err != nil {
+		return s.deleteRejectedAvatar(ctx, avatarKey, err)
+	}
+	if err := s.validateAvatarImageBytes(ctx, avatarKey, expectedFormat); err != nil {
+		return s.deleteRejectedAvatar(ctx, avatarKey, err)
+	}
+
+	return nil
+}
+
+func (s *UserProfileService) validateAvatarImageBytes(ctx context.Context, avatarKey, expectedFormat string) error {
+	object, err := s.storageService.GetObject(ctx, s.storageCfg.Bucket, avatarKey)
+	if err != nil {
+		if s.storageService.IsObjectNotFound(err) {
+			return apperrors.NewBadRequest("avatar upload not found")
 		}
 		return err
 	}
 
+	_, format, decodeErr := image.DecodeConfig(object)
+	if closeErr := object.Close(); closeErr != nil {
+		return closeErr
+	}
+	if decodeErr != nil {
+		return apperrors.NewBadRequest("avatar upload must be a valid JPEG or PNG image")
+	}
+	if format != expectedFormat {
+		return apperrors.NewBadRequest("avatar image format does not match content_type")
+	}
+
 	return nil
+}
+
+func (s *UserProfileService) deleteRejectedAvatar(ctx context.Context, avatarKey string, reason error) error {
+	if err := s.storageService.DeleteObject(ctx, s.storageCfg.Bucket, avatarKey); err != nil {
+		return err
+	}
+	return reason
 }
 
 func (s *UserProfileService) publicObjectURL(objectKey string) string {
@@ -199,8 +233,17 @@ func avatarExtension(contentType string) (string, error) {
 		return ".jpg", nil
 	case "image/png":
 		return ".png", nil
-	case "image/webp":
-		return ".webp", nil
+	default:
+		return "", apperrors.NewBadRequest("unsupported avatar content_type")
+	}
+}
+
+func avatarImageFormat(contentType string) (string, error) {
+	switch contentType {
+	case "image/jpeg":
+		return "jpeg", nil
+	case "image/png":
+		return "png", nil
 	default:
 		return "", apperrors.NewBadRequest("unsupported avatar content_type")
 	}
