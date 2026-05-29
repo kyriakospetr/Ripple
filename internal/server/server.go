@@ -75,11 +75,15 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	userService := services.NewUserService(userRepo)
 	userHandler := handlers.NewUserHandler(userService)
 
-	storageService := services.NewStorageService(s.internalStorageClient, s.publicStorageClient)
+	storageService := services.NewStorageService(s.internalStorageClient, s.publicStorageClient, &s.config.Storage)
 
 	userProfileRepo := repository.NewUserProfileRepository(queries)
-	userProfileService := services.NewUserProfileService(userProfileRepo, storageService, &s.config.Storage)
+	userProfileService := services.NewUserProfileService(userProfileRepo, storageService)
 	userProfileHandler := handlers.NewUserProfileHandler(userProfileService)
+
+	postRepo := repository.NewPostRepository(queries)
+	postService := services.NewPostService(postRepo, storageService)
+	postHandler := handlers.NewPostHandler(postService)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -98,6 +102,12 @@ func (s *Server) SetupRoutes() *gin.Engine {
 		users.POST("/me/profile", userProfileHandler.Create)
 		users.PATCH("/me/profile", userProfileHandler.Update)
 		users.POST("/me/profile/avatar/upload-url", userProfileHandler.CreateAvatarUploadURL)
+
+		posts := v1.Group("/posts")
+		posts.Use(middleware.Auth(&s.config.JWT))
+		posts.GET("", postHandler.ListPublished)
+		posts.POST("", postHandler.Create)
+		posts.POST("/image/upload-url", postHandler.CreateImageUploadURL)
 	}
 	return router
 }

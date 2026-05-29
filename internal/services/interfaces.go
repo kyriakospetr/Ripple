@@ -34,9 +34,17 @@ type UserProfileServiceInterface interface {
 
 // StorageServiceInterface defines object storage operations used by services.
 type StorageServiceInterface interface {
-	PresignedPutURL(ctx context.Context, bucket, objectKey string, expires time.Duration) (string, error)
-	StatObject(ctx context.Context, bucket, objectKey string) (minio.ObjectInfo, error)
-	GetObject(ctx context.Context, bucket, objectKey string) (io.ReadCloser, error)
-	DeleteObject(ctx context.Context, bucket, objectKey string) error
+	PresignedPutURL(ctx context.Context, objectKey string, expires time.Duration) (string, error)
+	PublicObjectURL(objectKey string) string
+	StatObject(ctx context.Context, objectKey string) (minio.ObjectInfo, error)
+	GetObject(ctx context.Context, objectKey string) (io.ReadCloser, error)
+	DeleteObject(ctx context.Context, objectKey string) error
 	IsObjectNotFound(err error) bool
+}
+
+// PostServiceInterface defines post operations used by handlers.
+type PostServiceInterface interface {
+	Create(ctx context.Context, userID uuid.UUID, req dto.CreatePostRequest) (dto.PostResponse, error)
+	ListPublished(ctx context.Context, req dto.ListPostsRequest) (dto.PostFeedResponse, error)
+	CreatePostImageUploadURL(ctx context.Context, userID uuid.UUID, req *dto.PostImageUploadURLRequest) (dto.PostImageUploadURLResponse, error)
 }

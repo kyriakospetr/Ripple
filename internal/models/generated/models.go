@@ -291,7 +291,7 @@ type Notification struct {
 type Post struct {
 	ID        pgtype.UUID
 	Content   pgtype.Text
-	ImgUrl    pgtype.Text
+	ImageKey  pgtype.Text
 	Status    PostStatus
 	CreatorID pgtype.UUID
 	CreatedAt pgtype.Timestamp

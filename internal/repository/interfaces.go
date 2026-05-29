@@ -23,3 +23,9 @@ type UserProfileRepositoryInterface interface {
 	GetByActiveUserID(ctx context.Context, userId uuid.UUID) (db.UserProfile, error)
 	UpdateByActiveUserId(ctx context.Context, arg *db.UpdateActiveUserProfileParams) (db.UserProfile, error)
 }
+
+// PostRepositoryInterface defines persistence operations needed by post-related services.
+type PostRepositoryInterface interface {
+	Create(ctx context.Context, arg *db.CreatePostParams) (db.Post, error)
+	ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error)
+}
