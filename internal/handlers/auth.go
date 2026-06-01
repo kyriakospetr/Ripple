@@ -8,8 +8,14 @@ import (
 	"Ripple/internal/helpers"
 	"Ripple/internal/services"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+)
+
+const (
+	clientTypeHeader = "X-Client-Type"
+	mobileClient     = "mobile"
 )
 
 // AuthHandler handles authentication-related HTTP requests.
@@ -39,8 +45,7 @@ func (ah *AuthHandler) SignUp(c *gin.Context) {
 		return
 	}
 
-	setAuthCookies(c, ah.cfg, res.AccessToken, res.RefreshToken)
-	c.JSON(http.StatusCreated, dto.AuthWithCookiesResponse{User: res.User})
+	ah.writeAuthResponse(c, http.StatusCreated, res)
 }
 
 // SignIn handles user authentication requests.
@@ -56,14 +61,13 @@ func (ah *AuthHandler) SignIn(c *gin.Context) {
 		return
 	}
 
-	setAuthCookies(c, ah.cfg, res.AccessToken, res.RefreshToken)
-	c.JSON(http.StatusOK, dto.AuthWithCookiesResponse{User: res.User})
+	ah.writeAuthResponse(c, http.StatusOK, res)
 }
 
 // SignOut handles user sign-out requests.
 func (ah *AuthHandler) SignOut(c *gin.Context) {
-	refreshToken, err := c.Cookie("refresh_token")
-	if err != nil {
+	refreshToken, ok := refreshTokenFromRequest(c)
+	if !ok {
 		_ = c.Error(apperrors.NewUnauthorized("Missing refresh token"))
 		return
 	}
@@ -73,14 +77,16 @@ func (ah *AuthHandler) SignOut(c *gin.Context) {
 		return
 	}
 
-	clearAuthCookies(c)
+	if !isMobileClient(c) {
+		clearAuthCookies(c)
+	}
 	c.Status(http.StatusNoContent)
 }
 
 // RefreshToken handles token refresh requests.
 func (ah *AuthHandler) RefreshToken(c *gin.Context) {
-	refreshToken, err := c.Cookie("refresh_token")
-	if err != nil {
+	refreshToken, ok := refreshTokenFromRequest(c)
+	if !ok {
 		_ = c.Error(apperrors.NewUnauthorized("Missing refresh token"))
 		return
 	}
@@ -91,8 +97,44 @@ func (ah *AuthHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
+	ah.writeAuthResponse(c, http.StatusOK, res)
+}
+
+func refreshTokenFromRequest(c *gin.Context) (string, bool) {
+	if isMobileClient(c) {
+		return bearerToken(c.GetHeader("Authorization"))
+	}
+
+	token, err := c.Cookie("refresh_token")
+	if err != nil || token == "" {
+		return "", false
+	}
+	return token, true
+}
+
+func (ah *AuthHandler) writeAuthResponse(c *gin.Context, status int, res dto.AuthResponse) {
+	if isMobileClient(c) {
+		c.JSON(status, res)
+		return
+	}
+
 	setAuthCookies(c, ah.cfg, res.AccessToken, res.RefreshToken)
-	c.JSON(http.StatusOK, dto.AuthWithCookiesResponse{User: res.User})
+	c.JSON(status, dto.AuthWithCookiesResponse{User: res.User})
+}
+
+func isMobileClient(c *gin.Context) bool {
+	return strings.EqualFold(c.GetHeader(clientTypeHeader), mobileClient)
+}
+
+func bearerToken(header string) (string, bool) {
+	const prefix = "Bearer "
+
+	if !strings.HasPrefix(header, prefix) {
+		return "", false
+	}
+
+	token := strings.TrimSpace(strings.TrimPrefix(header, prefix))
+	return token, token != ""
 }
 
 // setAuthCookies sets cookies to user

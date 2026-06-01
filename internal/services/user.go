@@ -21,8 +21,8 @@ func NewUserService(userRepo repository.UserRepositoryInterface) *UserService {
 }
 
 // Me returns the currently authenticated user's profile data.
-func (us *UserService) Me(ctx context.Context, userId uuid.UUID) (dto.UserResponse, error) {
-	user, err := us.userRepo.GetActiveByID(ctx, userId)
+func (us *UserService) Me(ctx context.Context, userID uuid.UUID) (dto.UserResponse, error) {
+	user, err := us.userRepo.GetActiveByID(ctx, userID)
 	if err != nil {
 		return dto.UserResponse{}, err
 	}

@@ -18,12 +18,7 @@ func NewInternal(cfg *config.StorageConfig) (*minio.Client, error) {
 
 // NewPublic creates a MinIO/S3-compatible client using the browser-facing endpoint.
 func NewPublic(cfg *config.StorageConfig) (*minio.Client, error) {
-	endpoint := cfg.PublicEndpoint
-	if endpoint == "" {
-		endpoint = cfg.Endpoint
-	}
-
-	return minio.New(endpoint, &minio.Options{
+	return minio.New(cfg.PublicEndpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure: cfg.UseSSL,
 	})
