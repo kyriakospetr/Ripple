@@ -20,10 +20,13 @@ INSERT INTO posts (
 SELECT
     $1,
     $2,
-    u.id
-FROM users u
-WHERE u.id = $3
-  AND u.status = 'active'
+    $3
+WHERE EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.id = $3
+      AND u.status = 'active'
+)
 RETURNING id, content, image_key, status, creator_id, created_at, updated_at
 `
 

@@ -13,13 +13,13 @@ import (
 
 // PostHandler handles post requests.
 type PostHandler struct {
-	postService services.PostServiceInterface
+	s services.PostServiceInterface
 }
 
 // NewPostHandler creates and returns a new PostHandler.
 func NewPostHandler(postService services.PostServiceInterface) *PostHandler {
 	return &PostHandler{
-		postService: postService,
+		s: postService,
 	}
 }
 
@@ -35,7 +35,7 @@ func (h *PostHandler) Create(c *gin.Context) {
 		return
 	}
 
-	post, err := h.postService.Create(c.Request.Context(), userID, req)
+	post, err := h.s.Create(c.Request.Context(), userID, req)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -52,7 +52,7 @@ func (h *PostHandler) ListPublished(c *gin.Context) {
 		return
 	}
 
-	feed, err := h.postService.ListPublished(c.Request.Context(), req)
+	feed, err := h.s.ListPublished(c.Request.Context(), req)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -73,7 +73,7 @@ func (h *PostHandler) CreateImageUploadURL(c *gin.Context) {
 		return
 	}
 
-	res, err := h.postService.CreatePostImageUploadURL(c.Request.Context(), userID, &req)
+	res, err := h.s.CreatePostImageUploadURL(c.Request.Context(), userID, &req)
 	if err != nil {
 		_ = c.Error(err)
 		return

@@ -5,12 +5,15 @@ INSERT INTO user_profiles (
     bio
 )
 SELECT
-    u.id,
+    $1,
     $2,
     $3
-FROM users u
-WHERE u.id = $1
-  AND u.status = 'active'
+WHERE EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.id = $1
+      AND u.status = 'active'
+)
 RETURNING *;
 
 -- name: GetActiveUserProfileByUserID :one
@@ -38,4 +41,3 @@ WHERE up.user_id = $1
         AND u.status = 'active'
   )
 RETURNING *;
-

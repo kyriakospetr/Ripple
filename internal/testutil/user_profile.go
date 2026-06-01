@@ -52,7 +52,7 @@ func (r *FakeUserProfileRepository) UpdateByActiveUserId(ctx context.Context, ar
 // UserProfileFromCreateParams returns a profile fixture populated from create params.
 func UserProfileFromCreateParams(arg *db.CreateActiveUserProfileParams) db.UserProfile {
 	profile := TestUserProfile()
-	profile.UserID = arg.ID
+	profile.UserID = arg.UserID
 	profile.AvatarKey = arg.AvatarKey
 	profile.Bio = arg.Bio
 	return profile

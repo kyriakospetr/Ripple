@@ -29,3 +29,10 @@ type PostRepositoryInterface interface {
 	Create(ctx context.Context, arg *db.CreatePostParams) (db.Post, error)
 	ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error)
 }
+
+// PostLikeRepositoryInterface defines persistence operations needed by post likes-related services.
+type PostLikeRepositoryInterface interface {
+	Create(ctx context.Context, arg *db.CreatePostLikeParams) (db.PostLike, error)
+	CountByPostId(ctx context.Context, postID uuid.UUID) (int64, error)
+	Delete(ctx context.Context, arg *db.DeletePostLikeParams) error
+}

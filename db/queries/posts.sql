@@ -7,10 +7,13 @@ INSERT INTO posts (
 SELECT
     sqlc.narg('content'),
     sqlc.narg('image_key'),
-    u.id
-FROM users u
-WHERE u.id = sqlc.arg('creator_id')
-  AND u.status = 'active'
+    sqlc.arg('creator_id')
+WHERE EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.id = sqlc.arg('creator_id')
+      AND u.status = 'active'
+)
 RETURNING *;
 
 -- name: GetPublishedPosts :many

@@ -12,17 +12,17 @@ import (
 
 // UserService handles user-facing business operations.
 type UserService struct {
-	userRepo repository.UserRepositoryInterface
+	r repository.UserRepositoryInterface
 }
 
 // NewUserService creates a UserService with its repository dependency.
 func NewUserService(userRepo repository.UserRepositoryInterface) *UserService {
-	return &UserService{userRepo: userRepo}
+	return &UserService{r: userRepo}
 }
 
 // Me returns the currently authenticated user's profile data.
 func (us *UserService) Me(ctx context.Context, userID uuid.UUID) (dto.UserResponse, error) {
-	user, err := us.userRepo.GetActiveByID(ctx, userID)
+	user, err := us.r.GetActiveByID(ctx, userID)
 	if err != nil {
 		return dto.UserResponse{}, err
 	}

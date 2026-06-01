@@ -20,9 +20,10 @@ func ErrorHandler() gin.HandlerFunc {
 			return
 		}
 
-		// Check if error belongs to custom apperrors
 		err := c.Errors.Last().Err
-		if appErr, ok := errors.AsType[*apperrors.AppError](err); ok {
+		appErr, ok := errors.AsType[*apperrors.AppError](err)
+		switch {
+		case ok:
 			c.JSON(appErr.Code, gin.H{"error": appErr.Message})
 			return
 		}

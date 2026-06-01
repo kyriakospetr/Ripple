@@ -6,10 +6,6 @@ import (
 	"net/http"
 )
 
-// ErrNotFound signals a missing row. The repository translates driver-specific
-// "no rows" errors into this so services don't depend on pgx/sqlc directly.
-var ErrNotFound = errors.New("not found")
-
 // AppError is an application error carrying an HTTP status and a client-safe message
 type AppError struct {
 	Code    int
@@ -31,6 +27,12 @@ func NewUnauthorized(message string) *AppError {
 // NewNotFound returns a 404 Not Found error.
 func NewNotFound(message string) *AppError {
 	return &AppError{Code: http.StatusNotFound, Message: message}
+}
+
+// IsNotFound reports whether err maps to a 404 Not Found response.
+func IsNotFound(err error) bool {
+	appErr, ok := errors.AsType[*AppError](err)
+	return ok && appErr.Code == http.StatusNotFound
 }
 
 // NewConflict returns a 409 Conflict error.

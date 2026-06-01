@@ -20,59 +20,59 @@ const (
 
 // AuthHandler handles authentication-related HTTP requests.
 type AuthHandler struct {
-	authService services.AuthServiceInterface
-	cfg         *config.JWTConfig
+	s   services.AuthServiceInterface
+	cfg *config.JWTConfig
 }
 
 // NewAuthHandler creates and returns a new AuthHandler.
 func NewAuthHandler(authService services.AuthServiceInterface, cfg *config.JWTConfig) *AuthHandler {
 	return &AuthHandler{
-		authService: authService,
-		cfg:         cfg,
+		s:   authService,
+		cfg: cfg,
 	}
 }
 
 // SignUp handles user registration requests.
-func (ah *AuthHandler) SignUp(c *gin.Context) {
+func (h *AuthHandler) SignUp(c *gin.Context) {
 	var req dto.SignUpRequest
 	if !helpers.BindJSON(c, &req) {
 		return
 	}
 
-	res, err := ah.authService.SignUp(c.Request.Context(), &req)
+	res, err := h.s.SignUp(c.Request.Context(), &req)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 
-	ah.writeAuthResponse(c, http.StatusCreated, res)
+	h.writeAuthResponse(c, http.StatusCreated, res)
 }
 
 // SignIn handles user authentication requests.
-func (ah *AuthHandler) SignIn(c *gin.Context) {
+func (h *AuthHandler) SignIn(c *gin.Context) {
 	var req dto.SignInRequest
 	if !helpers.BindJSON(c, &req) {
 		return
 	}
 
-	res, err := ah.authService.SignIn(c.Request.Context(), &req)
+	res, err := h.s.SignIn(c.Request.Context(), &req)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 
-	ah.writeAuthResponse(c, http.StatusOK, res)
+	h.writeAuthResponse(c, http.StatusOK, res)
 }
 
 // SignOut handles user sign-out requests.
-func (ah *AuthHandler) SignOut(c *gin.Context) {
+func (h *AuthHandler) SignOut(c *gin.Context) {
 	refreshToken, ok := refreshTokenFromRequest(c)
 	if !ok {
 		_ = c.Error(apperrors.NewUnauthorized("Missing refresh token"))
 		return
 	}
 
-	if err := ah.authService.SignOut(c.Request.Context(), refreshToken); err != nil {
+	if err := h.s.SignOut(c.Request.Context(), refreshToken); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -84,20 +84,20 @@ func (ah *AuthHandler) SignOut(c *gin.Context) {
 }
 
 // RefreshToken handles token refresh requests.
-func (ah *AuthHandler) RefreshToken(c *gin.Context) {
+func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	refreshToken, ok := refreshTokenFromRequest(c)
 	if !ok {
 		_ = c.Error(apperrors.NewUnauthorized("Missing refresh token"))
 		return
 	}
 
-	res, err := ah.authService.RefreshToken(c.Request.Context(), refreshToken)
+	res, err := h.s.RefreshToken(c.Request.Context(), refreshToken)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 
-	ah.writeAuthResponse(c, http.StatusOK, res)
+	h.writeAuthResponse(c, http.StatusOK, res)
 }
 
 func refreshTokenFromRequest(c *gin.Context) (string, bool) {
@@ -112,13 +112,13 @@ func refreshTokenFromRequest(c *gin.Context) (string, bool) {
 	return token, true
 }
 
-func (ah *AuthHandler) writeAuthResponse(c *gin.Context, status int, res dto.AuthResponse) {
+func (h *AuthHandler) writeAuthResponse(c *gin.Context, status int, res dto.AuthResponse) {
 	if isMobileClient(c) {
 		c.JSON(status, res)
 		return
 	}
 
-	setAuthCookies(c, ah.cfg, res.AccessToken, res.RefreshToken)
+	setAuthCookies(c, h.cfg, res.AccessToken, res.RefreshToken)
 	c.JSON(status, dto.AuthWithCookiesResponse{User: res.User})
 }
 

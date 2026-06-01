@@ -15,7 +15,7 @@ import (
 
 func newTestUserService(userRepo *testutil.FakeUserRepository) *UserService {
 	return &UserService{
-		userRepo: userRepo,
+		r: userRepo,
 	}
 }
 
@@ -51,12 +51,12 @@ func TestUserService_Me_UserNotFound(t *testing.T) {
 	userID := uuid.New()
 
 	userRepo.GetActiveByIDFn = func(ctx context.Context, id uuid.UUID) (db.User, error) {
-		return db.User{}, apperrors.ErrNotFound
+		return db.User{}, apperrors.NewNotFound("not found")
 	}
 
 	res, err := svc.Me(ctx, userID)
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apperrors.ErrNotFound)
+	assert.True(t, apperrors.IsNotFound(err))
 	assert.Empty(t, res)
 }

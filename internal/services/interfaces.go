@@ -48,3 +48,10 @@ type PostServiceInterface interface {
 	ListPublished(ctx context.Context, req dto.ListPostsRequest) (dto.PostFeedResponse, error)
 	CreatePostImageUploadURL(ctx context.Context, userID uuid.UUID, req *dto.PostImageUploadURLRequest) (dto.PostImageUploadURLResponse, error)
 }
+
+// PostLikeServiceInterface defines post-like operations used by handlers.
+type PostLikeServiceInterface interface {
+	Create(ctx context.Context, userID uuid.UUID, req dto.PostLikeRequest) error
+	CountByPostId(ctx context.Context, req dto.PostLikeRequest) (int64, error)
+	Delete(ctx context.Context, userID uuid.UUID, req dto.PostLikeRequest) error
+}

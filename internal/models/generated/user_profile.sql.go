@@ -18,23 +18,26 @@ INSERT INTO user_profiles (
     bio
 )
 SELECT
-    u.id,
+    $1,
     $2,
     $3
-FROM users u
-WHERE u.id = $1
-  AND u.status = 'active'
+WHERE EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.id = $1
+      AND u.status = 'active'
+)
 RETURNING user_id, avatar_key, bio, created_at, updated_at
 `
 
 type CreateActiveUserProfileParams struct {
-	ID        pgtype.UUID
+	UserID    pgtype.UUID
 	AvatarKey pgtype.Text
 	Bio       pgtype.Text
 }
 
 func (q *Queries) CreateActiveUserProfile(ctx context.Context, arg CreateActiveUserProfileParams) (UserProfile, error) {
-	row := q.db.QueryRow(ctx, createActiveUserProfile, arg.ID, arg.AvatarKey, arg.Bio)
+	row := q.db.QueryRow(ctx, createActiveUserProfile, arg.UserID, arg.AvatarKey, arg.Bio)
 	var i UserProfile
 	err := row.Scan(
 		&i.UserID,

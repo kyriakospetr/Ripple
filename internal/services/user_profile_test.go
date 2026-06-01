@@ -37,7 +37,7 @@ func TestUserProfileService_Create(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, createdUserProfile)
-	assert.Equal(t, userID, uuid.UUID(createdUserProfile.ID.Bytes))
+	assert.Equal(t, userID, uuid.UUID(createdUserProfile.UserID.Bytes))
 	assert.Equal(t, req.Bio, createdUserProfile.Bio.String)
 	assert.Equal(t, userID.String(), res.UserID)
 	assert.Equal(t, req.Bio, res.Bio)

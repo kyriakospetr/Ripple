@@ -8,7 +8,6 @@ import (
 	"Ripple/internal/repository"
 	"Ripple/internal/utils"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -39,8 +38,8 @@ func NewUserProfileService(userRepo repository.UserProfileRepositoryInterface, s
 // Create creates profile data for an active user.
 func (s *UserProfileService) Create(ctx context.Context, userID uuid.UUID, req *dto.UserBioRequest) (dto.UserProfileResponse, error) {
 	profile, err := s.r.Create(ctx, &db.CreateActiveUserProfileParams{
-		ID:  pgtype.UUID{Bytes: userID, Valid: true},
-		Bio: optionalText(&req.Bio),
+		UserID: pgtype.UUID{Bytes: userID, Valid: true},
+		Bio:    optionalText(&req.Bio),
 	})
 	if err != nil {
 		return dto.UserProfileResponse{}, err
@@ -69,7 +68,7 @@ func (s *UserProfileService) Update(ctx context.Context, userID uuid.UUID, req *
 	}
 
 	oldProfile, err := s.r.GetByActiveUserID(ctx, userID)
-	if err != nil && !errors.Is(err, apperrors.ErrNotFound) {
+	if err != nil && !apperrors.IsNotFound(err) {
 		return dto.UserProfileResponse{}, err
 	}
 
@@ -79,7 +78,7 @@ func (s *UserProfileService) Update(ctx context.Context, userID uuid.UUID, req *
 		Bio:       optionalText(req.Bio),
 	})
 	if err != nil {
-		if errors.Is(err, apperrors.ErrNotFound) {
+		if apperrors.IsNotFound(err) {
 			return s.createFromUpdate(ctx, userID, req)
 		}
 		return dto.UserProfileResponse{}, err
@@ -125,12 +124,12 @@ func (s *UserProfileService) toUserProfileResponse(profile *db.UserProfile) dto.
 
 func (s *UserProfileService) createFromUpdate(ctx context.Context, userID uuid.UUID, req *dto.UpdateUserProfileRequest) (dto.UserProfileResponse, error) {
 	profile, err := s.r.Create(ctx, &db.CreateActiveUserProfileParams{
-		ID:        pgtype.UUID{Bytes: userID, Valid: true},
+		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
 		AvatarKey: optionalText(req.AvatarKey),
 		Bio:       optionalText(req.Bio),
 	})
 	if err != nil {
-		if errors.Is(err, apperrors.ErrNotFound) {
+		if apperrors.IsNotFound(err) {
 			return dto.UserProfileResponse{}, apperrors.NewNotFound("profile not found")
 		}
 		return dto.UserProfileResponse{}, err
