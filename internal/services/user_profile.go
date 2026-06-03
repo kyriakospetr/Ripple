@@ -8,8 +8,6 @@ import (
 	"Ripple/internal/repository"
 	"Ripple/internal/utils"
 	"context"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +37,7 @@ func NewUserProfileService(userRepo repository.UserProfileRepositoryInterface, s
 func (s *UserProfileService) Create(ctx context.Context, userID uuid.UUID, req *dto.UserBioRequest) (dto.UserProfileResponse, error) {
 	profile, err := s.r.Create(ctx, &db.CreateActiveUserProfileParams{
 		UserID: pgtype.UUID{Bytes: userID, Valid: true},
-		Bio:    optionalText(&req.Bio),
+		Bio:    utils.OptionalText(&req.Bio),
 	})
 	if err != nil {
 		return dto.UserProfileResponse{}, err
@@ -58,7 +56,7 @@ func (s *UserProfileService) Get(ctx context.Context, userID uuid.UUID) (dto.Use
 
 // Update changes profile fields for an active user.
 func (s *UserProfileService) Update(ctx context.Context, userID uuid.UUID, req *dto.UpdateUserProfileRequest) (dto.UserProfileResponse, error) {
-	if req.AvatarKey != nil && !isUserAvatarKey(userID, *req.AvatarKey) {
+	if req.AvatarKey != nil && !s.storageService.IsUserObjectKey("avatars", userID, *req.AvatarKey) {
 		return dto.UserProfileResponse{}, apperrors.NewBadRequest("invalid avatar_key")
 	}
 	if req.AvatarKey != nil {
@@ -74,8 +72,8 @@ func (s *UserProfileService) Update(ctx context.Context, userID uuid.UUID, req *
 
 	profile, err := s.r.UpdateByActiveUserId(ctx, &db.UpdateActiveUserProfileParams{
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
-		AvatarKey: optionalText(req.AvatarKey),
-		Bio:       optionalText(req.Bio),
+		AvatarKey: utils.OptionalText(req.AvatarKey),
+		Bio:       utils.OptionalText(req.Bio),
 	})
 	if err != nil {
 		if apperrors.IsNotFound(err) {
@@ -91,12 +89,12 @@ func (s *UserProfileService) Update(ctx context.Context, userID uuid.UUID, req *
 
 // CreateAvatarUploadURL returns a temporary URL for uploading an avatar image.
 func (s *UserProfileService) CreateAvatarUploadURL(ctx context.Context, userID uuid.UUID, req *dto.AvatarUploadURLRequest) (dto.AvatarUploadURLResponse, error) {
-	ext, err := utils.ImageExtension(req.ContentType)
+	ext, err := s.storageService.ImageExtension(req.ContentType)
 	if err != nil {
 		return dto.AvatarUploadURLResponse{}, err
 	}
 
-	avatarKey := fmt.Sprintf("avatars/%s/%s%s", userID.String(), uuid.NewString(), ext)
+	avatarKey := s.storageService.NewUserObjectKey("avatars", userID, ext)
 	uploadURL, err := s.storageService.PresignedPutURL(ctx, avatarKey, avatarUploadURLTTL)
 	if err != nil {
 		return dto.AvatarUploadURLResponse{}, err
@@ -125,8 +123,8 @@ func (s *UserProfileService) toUserProfileResponse(profile *db.UserProfile) dto.
 func (s *UserProfileService) createFromUpdate(ctx context.Context, userID uuid.UUID, req *dto.UpdateUserProfileRequest) (dto.UserProfileResponse, error) {
 	profile, err := s.r.Create(ctx, &db.CreateActiveUserProfileParams{
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
-		AvatarKey: optionalText(req.AvatarKey),
-		Bio:       optionalText(req.Bio),
+		AvatarKey: utils.OptionalText(req.AvatarKey),
+		Bio:       utils.OptionalText(req.Bio),
 	})
 	if err != nil {
 		if apperrors.IsNotFound(err) {
@@ -145,66 +143,11 @@ func (s *UserProfileService) deleteOldAvatar(ctx context.Context, newAvatarKey *
 }
 
 func (s *UserProfileService) validateAvatarUpload(ctx context.Context, avatarKey string) error {
-	info, err := s.storageService.StatObject(ctx, avatarKey)
-	if err != nil {
-		if s.storageService.IsObjectNotFound(err) {
-			return apperrors.NewBadRequest("avatar upload not found")
-		}
-		return err
-	}
-
-	if info.Size > maxAvatarSizeBytes {
-		if deleteErr := s.storageService.DeleteObject(ctx, avatarKey); deleteErr != nil {
-			return deleteErr
-		}
-		return apperrors.NewBadRequest("avatar image must be 5MB or smaller")
-	}
-
-	expectedFormat, err := utils.ImageFormat(info.ContentType)
-	if err != nil {
-		return s.deleteRejectedAvatar(ctx, avatarKey, err)
-	}
-	if err := s.validateAvatarImageBytes(ctx, avatarKey, expectedFormat); err != nil {
-		return s.deleteRejectedAvatar(ctx, avatarKey, err)
-	}
-
-	return nil
-}
-
-func (s *UserProfileService) validateAvatarImageBytes(ctx context.Context, avatarKey, expectedFormat string) error {
-	object, err := s.storageService.GetObject(ctx, avatarKey)
-	if err != nil {
-		if s.storageService.IsObjectNotFound(err) {
-			return apperrors.NewBadRequest("avatar upload not found")
-		}
-		return err
-	}
-
-	validateErr := utils.ValidateImageBytes(object, expectedFormat)
-	if closeErr := object.Close(); closeErr != nil {
-		return closeErr
-	}
-	if validateErr != nil {
-		return validateErr
-	}
-
-	return nil
-}
-
-func (s *UserProfileService) deleteRejectedAvatar(ctx context.Context, avatarKey string, reason error) error {
-	if err := s.storageService.DeleteObject(ctx, avatarKey); err != nil {
-		return err
-	}
-	return reason
-}
-
-func optionalText(value *string) pgtype.Text {
-	if value == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *value, Valid: true}
-}
-
-func isUserAvatarKey(userID uuid.UUID, avatarKey string) bool {
-	return strings.HasPrefix(avatarKey, "avatars/"+userID.String()+"/")
+	return s.storageService.ValidateImageUpload(
+		ctx,
+		avatarKey,
+		maxAvatarSizeBytes,
+		"avatar upload not found",
+		"avatar image must be 5MB or smaller",
+	)
 }

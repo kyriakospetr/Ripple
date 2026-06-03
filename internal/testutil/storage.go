@@ -2,14 +2,20 @@
 package testutil
 
 import (
+	"Ripple/internal/apperrors"
 	"Ripple/internal/config"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 )
 
@@ -40,6 +46,7 @@ type FakeStorageService struct {
 	GetObjectFn        func(context.Context, string) (io.ReadCloser, error)
 	DeleteObjectFn     func(context.Context, string) error
 	IsObjectNotFoundFn func(error) bool
+	ValidateUploadFn   func(context.Context, string, int64, string, string) error
 
 	Objects           map[string]FakeStorageObject
 	DeletedObjectKeys []string
@@ -131,12 +138,111 @@ func (s *FakeStorageService) DeleteObject(ctx context.Context, objectKey string)
 	return nil
 }
 
+// ValidateImageUpload validates an uploaded image object unless ValidateUploadFn is set.
+func (s *FakeStorageService) ValidateImageUpload(ctx context.Context, objectKey string, maxSizeBytes int64, notFoundMessage, tooLargeMessage string) error {
+	if s.ValidateUploadFn != nil {
+		return s.ValidateUploadFn(ctx, objectKey, maxSizeBytes, notFoundMessage, tooLargeMessage)
+	}
+
+	info, err := s.StatObject(ctx, objectKey)
+	if err != nil {
+		if s.IsObjectNotFound(err) {
+			return apperrors.NewBadRequest(notFoundMessage)
+		}
+		return err
+	}
+	if info.Size > maxSizeBytes {
+		if deleteErr := s.DeleteObject(ctx, objectKey); deleteErr != nil {
+			return deleteErr
+		}
+		return apperrors.NewBadRequest(tooLargeMessage)
+	}
+
+	expectedFormat, err := s.imageFormat(info.ContentType)
+	if err != nil {
+		return s.deleteRejectedImageUpload(ctx, objectKey, err)
+	}
+
+	object, err := s.GetObject(ctx, objectKey)
+	if err != nil {
+		if s.IsObjectNotFound(err) {
+			return apperrors.NewBadRequest(notFoundMessage)
+		}
+		return err
+	}
+
+	validateErr := validateImageBytes(object, expectedFormat)
+	if closeErr := object.Close(); closeErr != nil {
+		return closeErr
+	}
+	if validateErr != nil {
+		return s.deleteRejectedImageUpload(ctx, objectKey, validateErr)
+	}
+
+	return nil
+}
+
 // IsObjectNotFound reports whether err is the fake not-found error unless IsObjectNotFoundFn is set.
 func (s *FakeStorageService) IsObjectNotFound(err error) bool {
 	if s.IsObjectNotFoundFn != nil {
 		return s.IsObjectNotFoundFn(err)
 	}
 	return errors.Is(err, s.ObjectNotFoundErr)
+}
+
+// ImageExtension returns the storage file extension for a supported image content type.
+func (s *FakeStorageService) ImageExtension(contentType string) (string, error) {
+	switch normalizeContentType(contentType) {
+	case "image/jpeg":
+		return ".jpg", nil
+	case "image/png":
+		return ".png", nil
+	default:
+		return "", apperrors.NewBadRequest("unsupported image content_type")
+	}
+}
+
+// NewUserObjectKey creates a user-scoped object key for storage.
+func (s *FakeStorageService) NewUserObjectKey(collection string, userID uuid.UUID, ext string) string {
+	return fmt.Sprintf("%s/%s/%s%s", collection, userID.String(), uuid.NewString(), ext)
+}
+
+// IsUserObjectKey reports whether objectKey belongs under a user's storage collection.
+func (s *FakeStorageService) IsUserObjectKey(collection string, userID uuid.UUID, objectKey string) bool {
+	return strings.HasPrefix(objectKey, collection+"/"+userID.String()+"/")
+}
+
+func (s *FakeStorageService) deleteRejectedImageUpload(ctx context.Context, objectKey string, reason error) error {
+	if err := s.DeleteObject(ctx, objectKey); err != nil {
+		return err
+	}
+	return reason
+}
+
+func (s *FakeStorageService) imageFormat(contentType string) (string, error) {
+	switch normalizeContentType(contentType) {
+	case "image/jpeg":
+		return "jpeg", nil
+	case "image/png":
+		return "png", nil
+	default:
+		return "", apperrors.NewBadRequest("unsupported image content_type")
+	}
+}
+
+func validateImageBytes(r io.Reader, expectedFormat string) error {
+	_, format, err := image.DecodeConfig(r)
+	if err != nil {
+		return apperrors.NewBadRequest("image upload must be a valid JPEG or PNG image")
+	}
+	if format != expectedFormat {
+		return apperrors.NewBadRequest("image format does not match content_type")
+	}
+	return nil
+}
+
+func normalizeContentType(contentType string) string {
+	return strings.ToLower(strings.TrimSpace(contentType))
 }
 
 func objectSize(object FakeStorageObject) int64 {

@@ -2,13 +2,18 @@
 package services
 
 import (
+	"Ripple/internal/apperrors"
 	"Ripple/internal/config"
 	"context"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 )
 
@@ -73,4 +78,114 @@ func (s *StorageService) IsObjectNotFound(err error) bool {
 
 	res := minio.ToErrorResponse(err)
 	return res.Code == "NoSuchKey" || res.Code == "NoSuchBucket" || res.Code == "NotFound"
+}
+
+// ValidateImageUpload verifies an uploaded image object and deletes rejected uploads.
+func (s *StorageService) ValidateImageUpload(ctx context.Context, objectKey string, maxSizeBytes int64, notFoundMessage, tooLargeMessage string) error {
+	info, err := s.StatObject(ctx, objectKey)
+	if err != nil {
+		if s.IsObjectNotFound(err) {
+			return apperrors.NewBadRequest(notFoundMessage)
+		}
+		return err
+	}
+
+	if info.Size > maxSizeBytes {
+		if deleteErr := s.DeleteObject(ctx, objectKey); deleteErr != nil {
+			return deleteErr
+		}
+		return apperrors.NewBadRequest(tooLargeMessage)
+	}
+
+	expectedFormat, err := imageFormat(info.ContentType)
+	if err != nil {
+		return s.deleteRejectedImageUpload(ctx, objectKey, err)
+	}
+
+	object, err := s.GetObject(ctx, objectKey)
+	if err != nil {
+		if s.IsObjectNotFound(err) {
+			return apperrors.NewBadRequest(notFoundMessage)
+		}
+		return err
+	}
+
+	validateErr := validateImageBytes(object, expectedFormat)
+	if closeErr := object.Close(); closeErr != nil {
+		return closeErr
+	}
+	if validateErr != nil {
+		return s.deleteRejectedImageUpload(ctx, objectKey, validateErr)
+	}
+
+	return nil
+}
+
+func (s *StorageService) deleteRejectedImageUpload(ctx context.Context, objectKey string, reason error) error {
+	if err := s.DeleteObject(ctx, objectKey); err != nil {
+		return err
+	}
+	return reason
+}
+
+// ImageExtension returns the storage file extension for a supported image content type.
+func (s *StorageService) ImageExtension(contentType string) (string, error) {
+	return imageExtension(contentType)
+}
+
+func imageExtension(contentType string) (string, error) {
+	switch normalizeContentType(contentType) {
+	case "image/jpeg":
+		return ".jpg", nil
+	case "image/png":
+		return ".png", nil
+	default:
+		return "", apperrors.NewBadRequest("unsupported image content_type")
+	}
+}
+
+// ImageFormat returns the Go image decoder format for a supported image content type.
+func imageFormat(contentType string) (string, error) {
+	switch normalizeContentType(contentType) {
+	case "image/jpeg":
+		return "jpeg", nil
+	case "image/png":
+		return "png", nil
+	default:
+		return "", apperrors.NewBadRequest("unsupported image content_type")
+	}
+}
+
+// ValidateImageBytes verifies that a reader contains a valid image matching the expected format.
+func validateImageBytes(r io.Reader, expectedFormat string) error {
+	_, format, err := image.DecodeConfig(r)
+	if err != nil {
+		return apperrors.NewBadRequest("image upload must be a valid JPEG or PNG image")
+	}
+	if format != expectedFormat {
+		return apperrors.NewBadRequest("image format does not match content_type")
+	}
+	return nil
+}
+
+func normalizeContentType(contentType string) string {
+	return strings.ToLower(strings.TrimSpace(contentType))
+}
+
+// NewUserObjectKey creates a user-scoped object key for storage.
+func (s *StorageService) NewUserObjectKey(collection string, userID uuid.UUID, ext string) string {
+	return newUserObjectKey(collection, userID, ext)
+}
+
+func newUserObjectKey(collection string, userID uuid.UUID, ext string) string {
+	return fmt.Sprintf("%s/%s/%s%s", collection, userID.String(), uuid.NewString(), ext)
+}
+
+// IsUserObjectKey reports whether objectKey belongs under a user's storage collection.
+func (s *StorageService) IsUserObjectKey(collection string, userID uuid.UUID, objectKey string) bool {
+	return isUserObjectKey(collection, userID, objectKey)
+}
+
+func isUserObjectKey(collection string, userID uuid.UUID, objectKey string) bool {
+	return strings.HasPrefix(objectKey, collection+"/"+userID.String()+"/")
 }
