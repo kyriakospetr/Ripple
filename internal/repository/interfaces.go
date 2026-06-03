@@ -27,7 +27,7 @@ type UserProfileRepositoryInterface interface {
 // PostRepositoryInterface defines persistence operations needed by post-related services.
 type PostRepositoryInterface interface {
 	Create(ctx context.Context, arg *db.CreatePostParams) (db.Post, error)
-	ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error)
+	ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.GetPublishedPostsRow, error)
 }
 
 // PostLikeRepositoryInterface defines persistence operations needed by post likes-related services.
@@ -35,4 +35,13 @@ type PostLikeRepositoryInterface interface {
 	Create(ctx context.Context, arg *db.CreatePostLikeParams) (db.PostLike, error)
 	CountByPostId(ctx context.Context, postID uuid.UUID) (int64, error)
 	Delete(ctx context.Context, arg *db.DeletePostLikeParams) error
+}
+
+// CommentsRepositoryInterface defines persistence operations needed by comment-related services.
+type CommentsRepositoryInterface interface {
+	Create(ctx context.Context, arg *db.CreateCommentParams) (db.Comment, error)
+	Edit(ctx context.Context, arg *db.UpdateCommentParams) (db.Comment, error)
+	Delete(ctx context.Context, arg *db.DeleteCommentParams) (db.Comment, error)
+	ListByPostID(ctx context.Context, arg *db.GetCommentsByPostIdParams) ([]db.GetCommentsByPostIdRow, error)
+	ListByParentID(ctx context.Context, arg *db.GetRepliesByCommentIdParams) ([]db.GetRepliesByCommentIdRow, error)
 }

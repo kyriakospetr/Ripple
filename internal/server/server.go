@@ -85,6 +85,10 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	postService := services.NewPostService(postRepo, storageService)
 	postHandler := handlers.NewPostHandler(postService)
 
+	commentRepo := repository.NewCommentRepository(queries)
+	commentService := services.NewCommentService(commentRepo)
+	commentHandler := handlers.NewCommentHandler(commentService)
+
 	v1 := router.Group("/api/v1")
 	{
 		signInLimit := middleware.RateLimit(s.redisClient, s.logger, 5, time.Minute)
@@ -108,6 +112,14 @@ func (s *Server) SetupRoutes() *gin.Engine {
 		posts.GET("", postHandler.ListPublished)
 		posts.POST("", postHandler.Create)
 		posts.POST("/image/upload-url", postHandler.CreateImageUploadURL)
+
+		comments := v1.Group("/comments")
+		comments.Use(middleware.Auth(&s.config.JWT))
+		comments.GET("", commentHandler.ListByPostID)
+		comments.POST("", commentHandler.Create)
+		comments.PATCH("", commentHandler.Edit)
+		comments.DELETE("", commentHandler.Delete)
+		comments.GET("/replies", commentHandler.ListByParentID)
 	}
 	return router
 }
