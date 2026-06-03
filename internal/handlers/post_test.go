@@ -71,7 +71,7 @@ func TestPostHandler_ListPublished(t *testing.T) {
 	postService.ListPublishedFn = func(ctx context.Context, req dto.ListPostsRequest) (dto.PostFeedResponse, error) {
 		receivedReq = req
 		return dto.PostFeedResponse{
-			Posts:      []dto.PostResponse{testutil.PostResponse(uuid.New())},
+			Posts:      []dto.PostWithDetailsResponse{testutil.PostWithDetailsResponse(uuid.New())},
 			NextCursor: "cursor-value",
 		}, nil
 	}

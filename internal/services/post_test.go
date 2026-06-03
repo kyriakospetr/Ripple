@@ -67,13 +67,12 @@ func TestPostService_CreateRejectsImageKeyForAnotherUser(t *testing.T) {
 	ctx := context.Background()
 	userID := uuid.New()
 	otherUserID := uuid.New()
-	imageKey := "posts/" + otherUserID.String() + "/image.png"
 	postRepo := testutil.NewFakePostRepository()
 	storageService := testutil.NewFakeStorageService()
 	postService := NewPostService(postRepo, storageService)
 
 	_, err := postService.Create(ctx, userID, dto.CreatePostRequest{
-		ImageKey: &imageKey,
+		ImageKey: new("posts/" + otherUserID.String() + "/image.png"),
 	})
 
 	require.Error(t, err)
@@ -159,13 +158,13 @@ func TestPostService_ListPublishedReturnsNextCursor(t *testing.T) {
 	postRepo := testutil.NewFakePostRepository()
 	storageService := testutil.NewFakeStorageService()
 	postService := NewPostService(postRepo, storageService)
-	posts := []db.Post{
+	posts := []db.GetPublishedPostsRow{
 		testPostAt(t, "00000000-0000-0000-0000-000000000001", time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC)),
 		testPostAt(t, "00000000-0000-0000-0000-000000000002", time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)),
 	}
 
 	var listParams *db.GetPublishedPostsParams
-	postRepo.ListPublishedFn = func(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error) {
+	postRepo.ListPublishedFn = func(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.GetPublishedPostsRow, error) {
 		listParams = arg
 		return posts, nil
 	}
@@ -188,9 +187,9 @@ func TestPostService_ListPublishedUsesCursor(t *testing.T) {
 	cursorPost := testPostAt(t, "00000000-0000-0000-0000-000000000001", time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC))
 
 	var listParams *db.GetPublishedPostsParams
-	postRepo.ListPublishedFn = func(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error) {
+	postRepo.ListPublishedFn = func(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.GetPublishedPostsRow, error) {
 		listParams = arg
-		return []db.Post{}, nil
+		return []db.GetPublishedPostsRow{}, nil
 	}
 
 	_, err := postService.ListPublished(ctx, dto.ListPostsRequest{
@@ -199,17 +198,17 @@ func TestPostService_ListPublishedUsesCursor(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, listParams)
-	assert.True(t, listParams.CursorCreatedAt.Valid)
+	assert.True(t, listParams.CursorTime.Valid)
 	assert.True(t, listParams.CursorID.Valid)
-	assert.Equal(t, cursorPost.CreatedAt.Time, listParams.CursorCreatedAt.Time)
+	assert.Equal(t, cursorPost.CreatedAt.Time, listParams.CursorTime.Time)
 	assert.Equal(t, uuid.UUID(cursorPost.ID.Bytes), uuid.UUID(listParams.CursorID.Bytes))
 	assert.Equal(t, defaultPostLimit+1, listParams.Limit)
 }
 
-func testPostAt(t *testing.T, id string, createdAt time.Time) db.Post {
+func testPostAt(t *testing.T, id string, createdAt time.Time) db.GetPublishedPostsRow {
 	t.Helper()
 
-	post := testutil.TestPost()
+	post := testutil.TestPostWithDetails()
 	post.ID = pgtype.UUID{Bytes: uuid.MustParse(id), Valid: true}
 	post.CreatedAt = pgtype.Timestamp{Time: createdAt, Valid: true}
 	return post

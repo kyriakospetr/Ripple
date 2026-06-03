@@ -52,36 +52,51 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 }
 
 const getPublishedPosts = `-- name: GetPublishedPosts :many
-SELECT id, content, image_key, status, creator_id, created_at, updated_at
+SELECT
+    p.id, p.content, p.image_key, p.status, p.creator_id, p.created_at, p.updated_at,
+    (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS likes_count,
+    (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status != 'deleted') AS comments_count
 FROM posts p
 WHERE p.status = 'published'
   AND (
     $1::timestamp IS NULL
-    OR p.created_at < $1::timestamp
-    OR (
-      p.created_at = $1::timestamp
-      AND p.id < $2::uuid
+        OR p.created_at < $1::timestamp
+        OR (
+        p.created_at = $1::timestamp
+            AND p.id < $2::uuid
+        )
     )
-  )
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT $3
 `
 
 type GetPublishedPostsParams struct {
-	CursorCreatedAt pgtype.Timestamp
-	CursorID        pgtype.UUID
-	Limit           int32
+	CursorTime pgtype.Timestamp
+	CursorID   pgtype.UUID
+	Limit      int32
 }
 
-func (q *Queries) GetPublishedPosts(ctx context.Context, arg GetPublishedPostsParams) ([]Post, error) {
-	rows, err := q.db.Query(ctx, getPublishedPosts, arg.CursorCreatedAt, arg.CursorID, arg.Limit)
+type GetPublishedPostsRow struct {
+	ID            pgtype.UUID
+	Content       pgtype.Text
+	ImageKey      pgtype.Text
+	Status        PostStatus
+	CreatorID     pgtype.UUID
+	CreatedAt     pgtype.Timestamp
+	UpdatedAt     pgtype.Timestamp
+	LikesCount    int64
+	CommentsCount int64
+}
+
+func (q *Queries) GetPublishedPosts(ctx context.Context, arg GetPublishedPostsParams) ([]GetPublishedPostsRow, error) {
+	rows, err := q.db.Query(ctx, getPublishedPosts, arg.CursorTime, arg.CursorID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Post
+	var items []GetPublishedPostsRow
 	for rows.Next() {
-		var i Post
+		var i GetPublishedPostsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Content,
@@ -90,6 +105,8 @@ func (q *Queries) GetPublishedPosts(ctx context.Context, arg GetPublishedPostsPa
 			&i.CreatorID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LikesCount,
+			&i.CommentsCount,
 		); err != nil {
 			return nil, err
 		}

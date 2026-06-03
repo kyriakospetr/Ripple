@@ -5,28 +5,31 @@ INSERT INTO posts (
     creator_id
 )
 SELECT
-    sqlc.narg('content'),
-    sqlc.narg('image_key'),
-    sqlc.arg('creator_id')
+    $1,
+    $2,
+    $3
 WHERE EXISTS (
     SELECT 1
     FROM users u
-    WHERE u.id = sqlc.arg('creator_id')
+    WHERE u.id = $3
       AND u.status = 'active'
 )
 RETURNING *;
 
 -- name: GetPublishedPosts :many
-SELECT *
+SELECT
+    p.*,
+    (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS likes_count,
+    (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status != 'deleted') AS comments_count
 FROM posts p
 WHERE p.status = 'published'
   AND (
-    sqlc.narg('cursor_created_at')::timestamp IS NULL
-    OR p.created_at < sqlc.narg('cursor_created_at')::timestamp
-    OR (
-      p.created_at = sqlc.narg('cursor_created_at')::timestamp
-      AND p.id < sqlc.narg('cursor_id')::uuid
+    sqlc.narg('cursor_time')::timestamp IS NULL
+        OR p.created_at < sqlc.narg('cursor_time')::timestamp
+        OR (
+        p.created_at = sqlc.narg('cursor_time')::timestamp
+            AND p.id < sqlc.arg('cursor_id')::uuid
+        )
     )
-  )
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg('limit');

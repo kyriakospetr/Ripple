@@ -26,7 +26,7 @@ func (r *PostRepository) Create(ctx context.Context, arg *db.CreatePostParams) (
 }
 
 // ListPublished returns active posts chronologically
-func (r *PostRepository) ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.Post, error) {
+func (r *PostRepository) ListPublished(ctx context.Context, arg *db.GetPublishedPostsParams) ([]db.GetPublishedPostsRow, error) {
 	posts, err := r.q.GetPublishedPosts(ctx, *arg)
 	if err != nil {
 		return nil, err

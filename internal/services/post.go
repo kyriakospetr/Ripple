@@ -8,8 +8,6 @@ import (
 	"Ripple/internal/repository"
 	"Ripple/internal/utils"
 	"context"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,12 +37,12 @@ func NewPostService(r repository.PostRepositoryInterface, storageService Storage
 
 // Create creates a post for an active user.
 func (s *PostService) Create(ctx context.Context, userID uuid.UUID, req dto.CreatePostRequest) (dto.PostResponse, error) {
-	content := normalizeOptionalString(req.Content)
-	imageKey := normalizeOptionalString(req.ImageKey)
+	content := utils.NormalizeOptionalString(req.Content)
+	imageKey := utils.NormalizeOptionalString(req.ImageKey)
 	if content == nil && imageKey == nil {
 		return dto.PostResponse{}, apperrors.NewBadRequest("content or image_key is required")
 	}
-	if imageKey != nil && !isUserPostImageKey(userID, *imageKey) {
+	if imageKey != nil && !s.storageService.IsUserObjectKey("posts", userID, *imageKey) {
 		return dto.PostResponse{}, apperrors.NewBadRequest("invalid image_key")
 	}
 	if imageKey != nil {
@@ -55,8 +53,8 @@ func (s *PostService) Create(ctx context.Context, userID uuid.UUID, req dto.Crea
 
 	post, err := s.r.Create(ctx, &db.CreatePostParams{
 		CreatorID: pgtype.UUID{Bytes: userID, Valid: true},
-		Content:   optionalText(content),
-		ImageKey:  optionalText(imageKey),
+		Content:   utils.OptionalText(content),
+		ImageKey:  utils.OptionalText(imageKey),
 	})
 	if err != nil {
 		return dto.PostResponse{}, err
@@ -77,17 +75,17 @@ func (s *PostService) ListPublished(ctx context.Context, req dto.ListPostsReques
 		return dto.PostFeedResponse{}, err
 	}
 
-	limit := int(reqLimit(req.Limit))
+	limit := int(utils.BoundedLimit(req.Limit, defaultPostLimit, maxPostLimit))
 	hasNext := len(posts) > limit
 	if hasNext {
 		posts = posts[:limit]
 	}
 
 	res := dto.PostFeedResponse{
-		Posts: make([]dto.PostResponse, 0, len(posts)),
+		Posts: make([]dto.PostWithDetailsResponse, 0, len(posts)),
 	}
 	for i := range posts {
-		res.Posts = append(res.Posts, s.toPostResponse(&posts[i]))
+		res.Posts = append(res.Posts, s.toPostWithDetailsResponse(&posts[i]))
 	}
 	if hasNext && len(posts) > 0 {
 		res.NextCursor = postCursor(&posts[len(posts)-1])
@@ -97,12 +95,12 @@ func (s *PostService) ListPublished(ctx context.Context, req dto.ListPostsReques
 
 // CreatePostImageUploadURL returns a temporary URL for uploading a post image.
 func (s *PostService) CreatePostImageUploadURL(ctx context.Context, userID uuid.UUID, req *dto.PostImageUploadURLRequest) (dto.PostImageUploadURLResponse, error) {
-	ext, err := utils.ImageExtension(req.ContentType)
+	ext, err := s.storageService.ImageExtension(req.ContentType)
 	if err != nil {
 		return dto.PostImageUploadURLResponse{}, err
 	}
 
-	imageKey := fmt.Sprintf("posts/%s/%s%s", userID.String(), uuid.NewString(), ext)
+	imageKey := s.storageService.NewUserObjectKey("posts", userID, ext)
 	uploadURL, err := s.storageService.PresignedPutURL(ctx, imageKey, postUploadURLTTL)
 	if err != nil {
 		return dto.PostImageUploadURLResponse{}, err
@@ -115,50 +113,13 @@ func (s *PostService) CreatePostImageUploadURL(ctx context.Context, userID uuid.
 }
 
 func (s *PostService) validatePostImageUpload(ctx context.Context, imageKey string) error {
-	info, err := s.storageService.StatObject(ctx, imageKey)
-	if err != nil {
-		if s.storageService.IsObjectNotFound(err) {
-			return apperrors.NewBadRequest("post image upload not found")
-		}
-		return err
-	}
-
-	if info.Size > maxPostImageSizeBytes {
-		if deleteErr := s.storageService.DeleteObject(ctx, imageKey); deleteErr != nil {
-			return deleteErr
-		}
-		return apperrors.NewBadRequest("post image must be 8MB or smaller")
-	}
-
-	expectedFormat, err := utils.ImageFormat(info.ContentType)
-	if err != nil {
-		return s.deleteRejectedPostImage(ctx, imageKey, err)
-	}
-
-	object, err := s.storageService.GetObject(ctx, imageKey)
-	if err != nil {
-		if s.storageService.IsObjectNotFound(err) {
-			return apperrors.NewBadRequest("post image upload not found")
-		}
-		return err
-	}
-
-	validateErr := utils.ValidateImageBytes(object, expectedFormat)
-	if closeErr := object.Close(); closeErr != nil {
-		return closeErr
-	}
-	if validateErr != nil {
-		return s.deleteRejectedPostImage(ctx, imageKey, validateErr)
-	}
-
-	return nil
-}
-
-func (s *PostService) deleteRejectedPostImage(ctx context.Context, imageKey string, reason error) error {
-	if err := s.storageService.DeleteObject(ctx, imageKey); err != nil {
-		return err
-	}
-	return reason
+	return s.storageService.ValidateImageUpload(
+		ctx,
+		imageKey,
+		maxPostImageSizeBytes,
+		"post image upload not found",
+		"post image must be 8MB or smaller",
+	)
 }
 
 func (s *PostService) toPostResponse(post *db.Post) dto.PostResponse {
@@ -179,8 +140,28 @@ func (s *PostService) toPostResponse(post *db.Post) dto.PostResponse {
 	return res
 }
 
+func (s *PostService) toPostWithDetailsResponse(post *db.GetPublishedPostsRow) dto.PostWithDetailsResponse {
+	res := dto.PostWithDetailsResponse{
+		ID:            uuid.UUID(post.ID.Bytes).String(),
+		CreatorID:     uuid.UUID(post.CreatorID.Bytes).String(),
+		LikesCount:    post.LikesCount,
+		CommentsCount: post.CommentsCount,
+	}
+	if post.ImageKey.Valid {
+		res.ImageKey = post.ImageKey.String
+		res.ImageURL = s.storageService.PublicObjectURL(post.ImageKey.String)
+	}
+	if post.Content.Valid {
+		res.Content = post.Content.String
+	}
+	if post.CreatedAt.Valid {
+		res.CreatedAt = post.CreatedAt.Time.UTC().Format(time.RFC3339)
+	}
+	return res
+}
+
 func getPublishedPostsParams(req dto.ListPostsRequest) (db.GetPublishedPostsParams, error) {
-	limit := reqLimit(req.Limit)
+	limit := utils.BoundedLimit(req.Limit, defaultPostLimit, maxPostLimit)
 	params := db.GetPublishedPostsParams{
 		Limit: limit + 1,
 	}
@@ -188,57 +169,15 @@ func getPublishedPostsParams(req dto.ListPostsRequest) (db.GetPublishedPostsPara
 		return params, nil
 	}
 
-	createdAt, id, err := parsePostCursor(req.Cursor)
+	createdAt, id, err := utils.ParseCursor(req.Cursor)
 	if err != nil {
 		return db.GetPublishedPostsParams{}, err
 	}
-	params.CursorCreatedAt = pgtype.Timestamp{Time: createdAt, Valid: true}
+	params.CursorTime = pgtype.Timestamp{Time: createdAt, Valid: true}
 	params.CursorID = pgtype.UUID{Bytes: id, Valid: true}
 	return params, nil
 }
 
-func reqLimit(limit int32) int32 {
-	if limit <= 0 {
-		return defaultPostLimit
-	}
-	if limit > maxPostLimit {
-		return maxPostLimit
-	}
-	return limit
-}
-
-func parsePostCursor(cursor string) (time.Time, uuid.UUID, error) {
-	parts := strings.Split(cursor, "|")
-	if len(parts) != 2 {
-		return time.Time{}, uuid.Nil, apperrors.NewBadRequest("invalid cursor")
-	}
-
-	createdAt, err := time.Parse(time.RFC3339Nano, parts[0])
-	if err != nil {
-		return time.Time{}, uuid.Nil, apperrors.NewBadRequest("invalid cursor")
-	}
-	id, err := uuid.Parse(parts[1])
-	if err != nil {
-		return time.Time{}, uuid.Nil, apperrors.NewBadRequest("invalid cursor")
-	}
-	return createdAt, id, nil
-}
-
-func postCursor(post *db.Post) string {
-	return fmt.Sprintf("%s|%s", post.CreatedAt.Time.UTC().Format(time.RFC3339Nano), uuid.UUID(post.ID.Bytes).String())
-}
-
-func normalizeOptionalString(value *string) *string {
-	if value == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*value)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
-}
-
-func isUserPostImageKey(userID uuid.UUID, imageKey string) bool {
-	return strings.HasPrefix(imageKey, "posts/"+userID.String()+"/")
+func postCursor(post *db.GetPublishedPostsRow) string {
+	return utils.FormatCursor(post.CreatedAt.Time, post.ID.Bytes)
 }
