@@ -22,8 +22,7 @@ func ErrorHandler() gin.HandlerFunc {
 
 		err := c.Errors.Last().Err
 		appErr, ok := errors.AsType[*apperrors.AppError](err)
-		switch {
-		case ok:
+		if ok {
 			c.JSON(appErr.Code, gin.H{"error": appErr.Message})
 			return
 		}

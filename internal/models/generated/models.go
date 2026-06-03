@@ -147,7 +147,6 @@ type PostStatus string
 const (
 	PostStatusPublished PostStatus = "published"
 	PostStatusArchived  PostStatus = "archived"
-	PostStatusDeleted   PostStatus = "deleted"
 )
 
 func (e *PostStatus) Scan(src interface{}) error {
@@ -190,7 +189,6 @@ type UserStatus string
 const (
 	UserStatusActive    UserStatus = "active"
 	UserStatusSuspended UserStatus = "suspended"
-	UserStatusDeleted   UserStatus = "deleted"
 )
 
 func (e *UserStatus) Scan(src interface{}) error {
@@ -231,7 +229,7 @@ func (ns NullUserStatus) Value() (driver.Value, error) {
 type Comment struct {
 	ID        pgtype.UUID
 	Content   string
-	UserID    pgtype.UUID
+	AuthorID  pgtype.UUID
 	PostID    pgtype.UUID
 	ParentID  pgtype.UUID
 	Status    CommentStatus

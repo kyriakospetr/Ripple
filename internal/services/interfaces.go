@@ -4,11 +4,9 @@ package services
 import (
 	"Ripple/internal/dto"
 	"context"
-	"io"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/minio/minio-go/v7"
 )
 
 // AuthServiceInterface defines the public contract for auth-related business operations.
@@ -36,10 +34,11 @@ type UserProfileServiceInterface interface {
 type StorageServiceInterface interface {
 	PresignedPutURL(ctx context.Context, objectKey string, expires time.Duration) (string, error)
 	PublicObjectURL(objectKey string) string
-	StatObject(ctx context.Context, objectKey string) (minio.ObjectInfo, error)
-	GetObject(ctx context.Context, objectKey string) (io.ReadCloser, error)
 	DeleteObject(ctx context.Context, objectKey string) error
-	IsObjectNotFound(err error) bool
+	ValidateImageUpload(ctx context.Context, objectKey string, maxSizeBytes int64, notFoundMessage, tooLargeMessage string) error
+	ImageExtension(contentType string) (string, error)
+	NewUserObjectKey(collection string, userID uuid.UUID, ext string) string
+	IsUserObjectKey(collection string, userID uuid.UUID, objectKey string) bool
 }
 
 // PostServiceInterface defines post operations used by handlers.
@@ -47,6 +46,15 @@ type PostServiceInterface interface {
 	Create(ctx context.Context, userID uuid.UUID, req dto.CreatePostRequest) (dto.PostResponse, error)
 	ListPublished(ctx context.Context, req dto.ListPostsRequest) (dto.PostFeedResponse, error)
 	CreatePostImageUploadURL(ctx context.Context, userID uuid.UUID, req *dto.PostImageUploadURLRequest) (dto.PostImageUploadURLResponse, error)
+}
+
+// CommentServiceInterface defines comment operations used by handlers.
+type CommentServiceInterface interface {
+	Create(ctx context.Context, userID uuid.UUID, req dto.CreateCommentRequest) (dto.CommentResponse, error)
+	Edit(ctx context.Context, userID uuid.UUID, req dto.UpdateCommentRequest) (dto.CommentResponse, error)
+	Delete(ctx context.Context, userID uuid.UUID, req dto.DeleteCommentRequest) (dto.CommentResponse, error)
+	ListByPostID(ctx context.Context, req dto.ListCommentsRequest) (dto.CommentListResponse, error)
+	ListByParentID(ctx context.Context, req dto.ListRepliesRequest) (dto.ReplyListResponse, error)
 }
 
 // PostLikeServiceInterface defines post-like operations used by handlers.

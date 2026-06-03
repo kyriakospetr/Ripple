@@ -1,7 +1,6 @@
 CREATE TYPE post_status AS ENUM (
     'published',
-    'archived',
-    'deleted'
+    'archived'
     );
 
 CREATE TABLE posts (

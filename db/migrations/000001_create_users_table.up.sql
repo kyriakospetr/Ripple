@@ -1,7 +1,6 @@
 CREATE TYPE user_status AS ENUM (
     'active',
-    'suspended',
-    'deleted'
+    'suspended'
     );
 
 CREATE TABLE users (

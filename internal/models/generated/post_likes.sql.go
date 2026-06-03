@@ -40,6 +40,7 @@ WHERE EXISTS (
     WHERE u.id = $1
       AND u.status = 'active'
 )
+ON CONFLICT (user_id, post_id) DO NOTHING
 RETURNING id, user_id, post_id, created_at
 `
 
